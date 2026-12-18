@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Disco -->
+    <path
+        android:fillColor="#FF0E0C10"
+        android:pathData="M27,48 a21,21 0 1 0 42,0 a21,21 0 1 0 -42,0 Z" />
+    <!-- Surcos -->
+    <path
+        android:pathData="M32,48 A16,16 0 0 1 48,32"
+        android:strokeWidth="2"
+        android:strokeLineCap="round"
+        android:strokeColor="#FFFFFFFF" />
+    <path
+        android:pathData="M36.5,48 A11.5,11.5 0 0 1 48,36.5"
+        android:strokeWidth="2"
+        android:strokeLineCap="round"
+        android:strokeColor="#FFFFFFFF" />
+    <!-- Centro -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M41.5,48 a6.5,6.5 0 1 0 13,0 a6.5,6.5 0 1 0 -13,0 Z" />
+    <path
+        android:fillColor="#FF0E0C10"
+        android:pathData="M45.8,48 a2.2,2.2 0 1 0 4.4,0 a2.2,2.2 0 1 0 -4.4,0 Z" />
+    <!-- Borde blanco que separa la nota del disco -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="5"
+        android:strokeLineJoin="round"
+        android:pathData="M60,53 L80,48 L80,70 A5.5,4.3 0 1 1 76.5,66 L76.5,56 L63.5,59.2 L63.5,74 A5.5,4.3 0 1 1 60,70 Z" />
+    <!-- Nota -->
+    <path
+        android:fillColor="#FF0E0C10"
+        android:strokeColor="#FF0E0C10"
+        android:strokeWidth="1"
+        android:strokeLineJoin="round"
+        android:pathData="M60,53 L80,48 L80,70 A5.5,4.3 0 1 1 76.5,66 L76.5,56 L63.5,59.2 L63.5,74 A5.5,4.3 0 1 1 60,70 Z" />
+</vector>
