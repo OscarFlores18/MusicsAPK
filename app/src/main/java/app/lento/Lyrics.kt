@@ -112,7 +112,17 @@ private val FEATURING = Regex("""\s(feat|ft)\.?\s.*$""", RegexOption.IGNORE_CASE
 private val DASH = Regex("""\s[-–—]\s""")
 private val NOT_WORD = Regex("""[^\p{L}\p{N}]+""")
 
-internal fun cleanTitle(raw: String) = raw.replace('_', ' ').trim()
+/**
+ * Saca los caracteres invisibles que traen muchos audios pasados por WhatsApp al principio del título y del
+ * artista (la marca "\uFEFF"). Con eso pegado no se encontraba la letra de ninguna canción.
+ */
+internal fun tidy(text: String) = text.replace(INVISIBLE, "").trim()
+
+private val INVISIBLE = Regex("[\\uFEFF\\u200B-\\u200F\\u2060]")
+
+internal fun cleanTitle(raw: String) = tidy(raw).replace('_', ' ').trim()
+    .replace(WEB, "")
+    .replace(OFFICIAL_TAIL, "")
     .replace(YOUTUBE_ID, "")
     .replace(BRACKET_NOISE, "")
     .replace(TRACK_NUMBER, "")
@@ -123,15 +133,40 @@ internal fun cleanTitle(raw: String) = raw.replace('_', ' ').trim()
 internal fun words(text: String) = normalize(text).split(NOT_WORD).filter { it.isNotEmpty() }.toSet()
 
 /** Pares artista/título para probar, del más al menos probable. El artista es null si no se conoce. */
-internal fun guesses(song: Song): List<Pair<String?, String>> {
-    val title = cleanTitle(song.title)
-    val artist = song.artist.takeIf { it != UNKNOWN_ARTIST }
-    val parts = title.split(DASH, limit = 2)
-    return buildList {
-        if (parts.size == 2) add(parts[0].trim() to parts[1].trim())
-        add(artist to title)
+internal fun guesses(song: Song) = guesses(song.title, song.artist)
+
+internal fun guesses(rawTitle: String, rawArtist: String): List<Pair<String?, String>> {
+    val artist = cleanArtist(rawArtist)
+    val main = firstArtist(artist)
+    // "Canción // Letra." o "Espera un poco || La Nave Del Olvido - Mon Laferte": se prueba cada parte.
+    val segments = tidy(rawTitle).split(SEGMENT).map(::cleanTitle).filter { it.isNotBlank() }
+    val first = LinkedHashSet<Pair<String?, String>>()
+    val later = LinkedHashSet<Pair<String?, String>>()
+    for (title in segments) {
+        val parts = title.split(DASH, limit = 2).map { it.trim() }
+        if (parts.size == 2 && parts.all { it.isNotEmpty() }) {
+            first += parts[0] to parts[1]
+            firstArtist(parts[0]).takeIf { it != parts[0] }?.let { first += it to parts[1] }
+            later += parts[1] to parts[0] // a veces está al revés: "Canción - Artista"
+        }
+        first += artist to title
+        if (main != artist) first += main to title
     }
+    return (first + later).take(MAX_GUESSES)
 }
+
+private const val MAX_GUESSES = 6
+private val SEGMENT = Regex("""\s*(//|\|\|)\s*""")
+private val WEB = Regex("""\(?\b(https?://|www\.)\S+?\)?(?=\s|$)""", RegexOption.IGNORE_CASE)
+private val OFFICIAL_TAIL = Regex("""[,\s]*\b(official|oficial)\s+(music\s+)?(video|audio|lyric video)\b.*$""", RegexOption.IGNORE_CASE)
+private val ARTIST_SPLIT = Regex("""\s*(,|&|\bft\.?\s|\bfeat\.?\s|\bfeaturing\s|\sy\s|\sx\s|•)\s*""", RegexOption.IGNORE_CASE)
+
+private fun cleanArtist(raw: String): String? =
+    tidy(raw).replace(WEB, "").replace(Regex("""\s+-\s+Topic$"""), "").trim()
+        .takeIf { it.isNotEmpty() && it != UNKNOWN_ARTIST }
+
+/** "Plan B ft Tego Calderon" → "Plan B". */
+private fun firstArtist(artist: String?): String? = artist?.split(ARTIST_SPLIT)?.firstOrNull()?.trim()?.ifEmpty { null } ?: artist
 
 /** Texto inicial para la búsqueda manual. */
 fun lyricsQuery(song: Song): String = guesses(song).first().let { (artist, title) -> listOfNotNull(artist, title).joinToString(" ") }
@@ -162,32 +197,7 @@ class LyricsRepository(private val context: Context) {
     }
 
     @Throws(IOException::class)
-    fun search(query: String): List<LyricsResult> {
-        val url = URL("https://lrclib.net/api/search?q=" + URLEncoder.encode(query, "UTF-8"))
-        val connection = url.openConnection() as HttpURLConnection
-        try {
-            connection.connectTimeout = 10_000
-            connection.readTimeout = 15_000
-            connection.setRequestProperty("User-Agent", "Musics")
-            if (connection.responseCode != 200) throw IOException("HTTP ${connection.responseCode}")
-            val array = JSONArray(connection.inputStream.bufferedReader().readText())
-            return List(array.length()) { i ->
-                val o = array.getJSONObject(i)
-                fun text(key: String) = if (o.isNull(key)) null else o.optString(key).takeIf { it.isNotBlank() }
-                LyricsResult(
-                    title = text("trackName").orEmpty(),
-                    artist = text("artistName").orEmpty(),
-                    durationMs = (o.optDouble("duration", 0.0) * 1000).toLong(),
-                    synced = text("syncedLyrics"),
-                    plain = text("plainLyrics"),
-                )
-            }.filter { it.synced != null || it.plain != null }
-        } catch (e: org.json.JSONException) {
-            throw IOException(e)
-        } finally {
-            connection.disconnect()
-        }
-    }
+    fun search(query: String): List<LyricsResult> = searchLrclib(query)
 
     /**
      * Elige sola la mejor letra, o null si ninguna parece ser de esta canción.
@@ -197,8 +207,20 @@ class LyricsRepository(private val context: Context) {
      * mirando el audio: [envelope] es el volumen de la canción, 100 valores por segundo.
      */
     @Throws(IOException::class)
-    suspend fun find(song: Song, envelope: suspend () -> ByteArray?): Lyrics? {
-        for ((artist, title) in guesses(song)) {
+    suspend fun find(song: Song, envelope: suspend () -> ByteArray?): Lyrics? =
+        choose(song.title, song.artist, song.durationMs, ::search, envelope)
+
+    companion object {
+    /** Igual que [find], sin celular de por medio: sirve para probar la búsqueda con canciones reales. */
+    suspend fun choose(
+        rawTitle: String,
+        rawArtist: String,
+        durationMs: Long,
+        search: (String) -> List<LyricsResult>,
+        envelope: suspend () -> ByteArray?,
+    ): Lyrics? {
+        val song = Durations(durationMs)
+        for ((artist, title) in guesses(rawTitle, rawArtist)) {
             if (title.isBlank()) continue
             val results = search(listOfNotNull(artist, title).joinToString(" "))
                 .filter { matches(it, artist, title, song.durationMs) }
@@ -218,7 +240,9 @@ class LyricsRepository(private val context: Context) {
         return null
     }
 
-    private fun gap(result: LyricsResult, song: Song) = abs(result.durationMs - song.durationMs)
+    private class Durations(val durationMs: Long)
+
+    private fun gap(result: LyricsResult, song: Durations) = abs(result.durationMs - song.durationMs)
 
     private fun matches(r: LyricsResult, artist: String?, title: String, durationMs: Long): Boolean {
         val wanted = words(title)
@@ -232,9 +256,36 @@ class LyricsRepository(private val context: Context) {
         return words(artist).any { it in by }
     }
 
-    companion object {
+        @Throws(IOException::class)
+        fun searchLrclib(query: String): List<LyricsResult> {
+            val url = URL("https://lrclib.net/api/search?q=" + URLEncoder.encode(query, "UTF-8"))
+            val connection = url.openConnection() as HttpURLConnection
+            try {
+                connection.connectTimeout = 10_000
+                connection.readTimeout = 15_000
+                connection.setRequestProperty("User-Agent", "Musics")
+                if (connection.responseCode != 200) throw IOException("HTTP ${connection.responseCode}")
+                val array = JSONArray(connection.inputStream.bufferedReader().readText())
+                return List(array.length()) { i ->
+                    val o = array.getJSONObject(i)
+                    fun text(key: String) = if (o.isNull(key)) null else o.optString(key).takeIf { it.isNotBlank() }
+                    LyricsResult(
+                        title = text("trackName").orEmpty(),
+                        artist = text("artistName").orEmpty(),
+                        durationMs = (o.optDouble("duration", 0.0) * 1000).toLong(),
+                        synced = text("syncedLyrics"),
+                        plain = text("plainLyrics"),
+                    )
+                }.filter { it.synced != null || it.plain != null }
+            } catch (e: org.json.JSONException) {
+                throw IOException(e)
+            } finally {
+                connection.disconnect()
+            }
+        }
+
         /** Más diferencia que esto ya es otra versión (en vivo, remix): los tiempos no servirían. */
-        private const val MAX_SHIFT_MS = 45_000L
+        private const val MAX_SHIFT_MS = 35_000L
 
         /**
          * Cuánto correr la letra (en ms, positivo = más tarde) para que caiga sobre la canción, sabiendo que el

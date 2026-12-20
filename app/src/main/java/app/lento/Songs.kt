@@ -40,7 +40,8 @@ data class Song(
 }
 
 const val UNKNOWN_ARTIST = "Artista desconocido"
-private val ALBUM_ART = "content://media/external/audio/albumart".toUri()
+
+private val ALBUM_ART by lazy { "content://media/external/audio/albumart".toUri() }
 private val ACCENTS = Regex("\\p{Mn}+")
 
 /** Para que "cancion" encuentre "Canción". */
@@ -65,10 +66,10 @@ fun loadSongs(context: Context): List<Song> {
         null,
     )?.use { c ->
         while (c.moveToNext()) {
-            val artist = c.getString(2)
+            val artist = c.getString(2)?.let(::tidy)
             songs += Song(
                 uri = ContentUris.withAppendedId(collection, c.getLong(0)),
-                title = c.getString(1).orEmpty(),
+                title = tidy(c.getString(1).orEmpty()),
                 artist = if (artist.isNullOrBlank() || artist == MediaStore.UNKNOWN_STRING) UNKNOWN_ARTIST else artist,
                 albumId = c.getLong(3),
                 durationMs = c.getLong(4),

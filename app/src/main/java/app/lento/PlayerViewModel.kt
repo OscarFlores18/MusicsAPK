@@ -116,6 +116,19 @@ class PlayerViewModel(private val app: Application) : AndroidViewModel(app) {
 
     val musicVideos = MusicVideos(app)
 
+    // ---- Versión nueva en GitHub ----
+
+    private val updates = Updates(app)
+
+    /** La versión nueva para ofrecer, o null. */
+    var update by mutableStateOf<Update?>(null)
+        private set
+
+    fun skipUpdate() {
+        update?.let(updates::skip)
+        update = null
+    }
+
     private val lyricsRepository = LyricsRepository(app)
     private var lyricsJob: Job? = null
     var lyrics by mutableStateOf<LyricsState>(LyricsState.Loading)
@@ -152,6 +165,7 @@ class PlayerViewModel(private val app: Application) : AndroidViewModel(app) {
 
     init {
         Covers.init(app)
+        viewModelScope.launch { update = withContext(Dispatchers.IO) { updates.check() } }
         if (linked) syncLinked()
         // Al empezar una canción sin tapa, se busca la de su álbum.
         viewModelScope.launch {

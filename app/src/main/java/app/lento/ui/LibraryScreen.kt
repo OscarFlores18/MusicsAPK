@@ -118,6 +118,7 @@ fun LibraryScreen(
             .drawBehind { drawRect(Brush.verticalGradient(listOf(glow, Color.Transparent), endY = size.height * 0.38f)) }
             .statusBarsPadding(),
     ) {
+        vm.update?.let { UpdateBanner(it, accent, onSkip = vm::skipUpdate) }
         Row(
             Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 20.dp, bottom = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -183,6 +184,28 @@ fun LibraryScreen(
                 }
             }
         }
+    }
+}
+
+/** "Hay una versión nueva": el botón abre la descarga del APK; Android pide confirmar la instalación. */
+@Composable
+private fun UpdateBanner(update: app.lento.Update, accent: Color, onSkip: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    Row(
+        Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp))
+            .background(accent.copy(alpha = 0.18f)).padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("Hay una versión nueva", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = accent)
+            Text("Musics ${update.version}", fontSize = 13.sp, color = Muted)
+        }
+        androidx.compose.material3.TextButton(onClick = onSkip) { Text("Ahora no", color = Muted) }
+        androidx.compose.material3.TextButton(onClick = {
+            runCatching {
+                context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(update.url)))
+            }
+        }) { Text("Bajar", color = accent, fontWeight = FontWeight.Bold) }
     }
 }
 

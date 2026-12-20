@@ -183,45 +183,31 @@ fun SoundSheet(vm: PlayerViewModel, song: Song, accent: Color, start: SoundTab, 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun VideoPanel(videoId: String, startSeconds: Long, onChange: () -> Unit, onOpenYouTube: () -> Unit, modifier: Modifier) {
-    val openYouTube by rememberUpdatedState(onOpenYouTube)
-    Column(modifier, verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(
-            Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(14.dp)).background(Color.Black),
-            contentAlignment = Alignment.Center,
-        ) {
-            run {
-                AndroidView(
-                    factory = { context ->
-                        WebView(context).apply {
-                            settings.javaScriptEnabled = true
-                            settings.domStorageEnabled = true
-                            settings.allowFileAccess = false
-                            settings.allowContentAccess = false
-                            settings.mediaPlaybackRequiresUserGesture = false
-                            setBackgroundColor(android.graphics.Color.BLACK)
-                            webChromeClient = WebChromeClient()
-                            // Si se toca el logo o el título, se abre en la pantalla de YouTube y no acá adentro.
-                            webViewClient = object : WebViewClient() {
-                                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-                                    if (request.url.path?.startsWith("/embed/") == true) return false
-                                    view.post(openYouTube)
-                                    return true
-                                }
-                            }
-                            // La página oficial para insertar videos. YouTube pide saber desde qué app se ve:
-                            // se manda el nombre del paquete y nada más.
-                            loadUrl(
-                                "https://www.youtube.com/embed/$videoId?autoplay=1&playsinline=1&rel=0&iv_load_policy=3&start=$startSeconds",
-                                mapOf("Referer" to "https://app.lento/"),
-                            )
-                        }
-                    },
-                    onRelease = { it.destroy() },
-                    modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f),
-                )
-            }
-        }
-        Row(Modifier.padding(top = 4.dp)) {
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        // La página de YouTube del celular, la misma que se ve bien en la pantalla de YouTube. (El reproductor
+        // "para insertar" quedaba con la imagen en negro.) Ocupa el lugar del disco.
+        AndroidView(
+            factory = { context ->
+                WebView(context).apply {
+                    settings.javaScriptEnabled = true
+                    settings.domStorageEnabled = true
+                    settings.allowFileAccess = false
+                    settings.allowContentAccess = false
+                    settings.mediaPlaybackRequiresUserGesture = false
+                    setBackgroundColor(android.graphics.Color.BLACK)
+                    webChromeClient = WebChromeClient()
+                    webViewClient = object : WebViewClient() {
+                        // Solo páginas de YouTube: avisos, tiendas y otras apps no se abren acá.
+                        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) =
+                            request.isForMainFrame && !app.lento.isYouTubePage(request.url)
+                    }
+                    loadUrl("https://m.youtube.com/watch?v=$videoId&t=${startSeconds}s")
+                }
+            },
+            onRelease = { it.destroy() },
+            modifier = Modifier.weight(1f).fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(14.dp)),
+        )
+        Row {
             TextButton(onClick = onOpenYouTube) { Text("Pantalla completa", fontSize = 13.sp, color = Paper.copy(alpha = 0.7f)) }
             TextButton(onClick = onChange) { Text("Elegir otro video", fontSize = 13.sp, color = Paper.copy(alpha = 0.7f)) }
         }

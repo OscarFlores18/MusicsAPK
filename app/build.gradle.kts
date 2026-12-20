@@ -11,8 +11,8 @@ android {
         applicationId = "app.lento"
         minSdk = 30
         targetSdk = 36
-        versionCode = 13
-        versionName = "0.13"
+        versionCode = 14
+        versionName = "0.14"
         // El traductor de letras trae una parte nativa grande por cada tipo de procesador: solo se incluye
         // la de los celulares actuales (como el Infinix). Para probar en el emulador: -Pabis=x86_64
         ndk { abiFilters += (findProperty("abis") as String? ?: "arm64-v8a").split(",") }
@@ -55,4 +55,5 @@ dependencies {
     implementation("com.google.mlkit:translate:17.0.3")
     implementation("com.google.mlkit:language-id:17.0.6")
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
 }
